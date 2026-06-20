@@ -1,0 +1,17 @@
+# Front-End Architecture & Quality Rules
+
+## Tech Stack Rules
+- Always use Expo Router (v3+) file-based routing convention.
+- Always use TypeScript with strict typing. Avoid 'any' at all costs; define explicit Interfaces/Types for Songs, Playlists, and Playback States.
+- Use 'react-native-reanimated' (v3) for all animations. Never use the legacy Animated API.
+- Use '@shopify/flash-list' for all scrolling song lists to maintain a flat memory footprint and 60fps performance on Android.
+
+## Performance & Optimization Guidelines
+- Audio files must be handled asynchronously. Ensure proper cleanups (unloadAsync) in useEffect hooks when components unmount to prevent severe memory and battery leakages.
+- Wrap complex array manipulation logic (like the Smart Shuffle algorithm) or sorting mechanisms inside 'useMemo' hooks.
+- All pressable states mimicking Apple UI must use Reanimated spring transformations ('withSpring') instead of native Android ripple effects ('android_ripple={null}').
+
+## Code Styling & Formatting
+- Write modular, clean, component-driven code. 
+- Separate UI layout logic from custom hooks (e.g., separate 'useAudioPlayer.ts' logic from 'MiniPlayer.tsx').
+- Use the exact Hex color design tokens specified in the design guide for layout styles.
