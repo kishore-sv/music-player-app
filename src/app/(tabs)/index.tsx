@@ -12,12 +12,16 @@ import { SongListItem } from "@/components/SongListItem";
 import { useAudio } from "@/context/AudioContext";
 import { useLibrary } from "@/context/LibraryContext";
 import { usePlaylists } from "@/context/PlaylistContext";
+import { useTabScreenInsets } from "@/hooks/useTabScreenInsets";
+import { openAppSettings } from "@/lib/mediaLibrary";
 import { TOKENS } from "@/theme/tokens";
 import type { Track } from "@/types";
 
 export default function SongsScreen() {
-  const { tracks, isLoading, permissionDenied, refreshLibrary } = useLibrary();
+  const { tracks, isLoading, isIndexing, permissionDenied, refreshLibrary } =
+    useLibrary();
   const { playTrack, currentTrack } = useAudio();
+  const { listPaddingBottom } = useTabScreenInsets();
   const { isFavorite, toggleFavorite } = usePlaylists();
 
   const handlePress = useCallback(
@@ -41,7 +45,7 @@ export default function SongsScreen() {
   );
 
   const listEmpty = useMemo(() => {
-    if (isLoading) {
+    if (isLoading && tracks.length === 0) {
       return (
         <View style={styles.center}>
           <ActivityIndicator color={TOKENS.colors.primaryRose} size="large" />
@@ -64,6 +68,13 @@ export default function SongsScreen() {
           >
             <Text style={styles.retryText}>Try Again</Text>
           </Pressable>
+          <Pressable
+            style={styles.settingsButton}
+            onPress={() => void openAppSettings()}
+            android_ripple={null}
+          >
+            <Text style={styles.settingsText}>Open Settings</Text>
+          </Pressable>
         </View>
       );
     }
@@ -84,8 +95,21 @@ export default function SongsScreen() {
         data={tracks}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
+        estimatedItemSize={68}
         ListEmptyComponent={listEmpty}
-        contentContainerStyle={tracks.length === 0 ? styles.emptyList : undefined}
+        ListFooterComponent={
+          isIndexing && tracks.length > 0 ? (
+            <View style={styles.footer}>
+              <ActivityIndicator color={TOKENS.colors.primaryRose} size="small" />
+              <Text style={styles.footerText}>Loading more songs…</Text>
+            </View>
+          ) : null
+        }
+        contentContainerStyle={
+          tracks.length === 0
+            ? styles.emptyList
+            : { paddingBottom: listPaddingBottom }
+        }
       />
     </View>
   );
@@ -128,5 +152,26 @@ const styles = StyleSheet.create({
   retryText: {
     color: TOKENS.colors.textPrimary,
     fontWeight: "600",
+  },
+  settingsButton: {
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  settingsText: {
+    color: TOKENS.colors.textSecondary,
+    fontSize: 15,
+    fontWeight: "500",
+  },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 16,
+  },
+  footerText: {
+    color: TOKENS.colors.textSecondary,
+    fontSize: 13,
   },
 });

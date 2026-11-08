@@ -6,7 +6,11 @@ export interface Track {
   album: string;
   duration: number;
   uri: string;
+  /** Original on-disk filename (used for Android playback MIME hints). */
+  filename?: string;
   artworkUri?: string;
+  /** Android MediaStore album bucket id (not a display name). */
+  albumMediaId?: string;
 }
 
 export interface AlbumGroup {

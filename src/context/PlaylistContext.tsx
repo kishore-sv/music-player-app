@@ -25,7 +25,7 @@ interface PlaylistContextValue {
   sortedPlaylists: Playlist[];
   toggleFavorite: (trackId: string) => Promise<void>;
   isFavorite: (trackId: string) => boolean;
-  createPlaylist: (name: string, coverUri?: string) => Promise<void>;
+  createPlaylist: (name: string, coverUri?: string) => Promise<string>;
   deletePlaylist: (id: string) => Promise<void>;
   addTrackToPlaylist: (playlistId: string, trackId: string) => Promise<void>;
   removeTrackFromPlaylist: (
@@ -118,6 +118,7 @@ export function PlaylistProvider({ children }: { children: ReactNode }) {
         createdAt: Date.now(),
       };
       await persist([...playlists, playlist]);
+      return playlist.id;
     },
     [playlists, persist],
   );

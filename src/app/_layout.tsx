@@ -5,22 +5,15 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native";
 
 import { AudioProvider } from "@/context/AudioContext";
-import { LibraryProvider, useLibrary } from "@/context/LibraryContext";
+import { LibraryProvider } from "@/context/LibraryContext";
 import { PlaylistProvider } from "@/context/PlaylistContext";
+import { SongActionsProvider } from "@/context/SongActionsContext";
 import "@/lib/backgroundAudio";
 import { TOKENS } from "@/theme/tokens";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { isReady } = useLibrary();
-
-  useEffect(() => {
-    if (isReady) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [isReady]);
-
   return (
     <Stack
       screenOptions={{
@@ -29,6 +22,8 @@ function RootNavigator() {
       }}
     >
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="album/[id]" />
+      <Stack.Screen name="playlist/[id]" />
       <Stack.Screen
         name="player/modal"
         options={{
@@ -44,13 +39,22 @@ function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <LibraryProvider>
       <PlaylistProvider>
-        <AudioProvider>{children}</AudioProvider>
+        <SongActionsProvider>
+          <AudioProvider>{children}</AudioProvider>
+        </SongActionsProvider>
       </PlaylistProvider>
     </LibraryProvider>
   );
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <AppProviders>

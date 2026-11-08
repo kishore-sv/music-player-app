@@ -1,7 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import {
+  displayableArtworkUri,
+  resolveTrackArtwork,
+} from "@/lib/artworkUri";
 import { getInitials, getTrackAccentColor } from "@/lib/colorUtils";
 import { TOKENS } from "@/theme/tokens";
 import type { Track } from "@/types";
@@ -10,17 +15,66 @@ interface AlbumArtProps {
   track: Track | null;
   size: number;
   borderRadius?: number;
+  artworkUri?: string;
 }
 
-export function AlbumArt({ track, size, borderRadius = 8 }: AlbumArtProps) {
+export function AlbumArt({
+  track,
+  size,
+  borderRadius = 8,
+  artworkUri,
+}: AlbumArtProps) {
   const accent = getTrackAccentColor(track);
+  const [resolvedUri, setResolvedUri] = useState<string | undefined>(() =>
+    displayableArtworkUri(artworkUri ?? track?.artworkUri),
+  );
+  const [failedUri, setFailedUri] = useState<string | null>(null);
 
-  if (track?.artworkUri) {
+  const imageUri =
+    displayableArtworkUri(artworkUri) ??
+    displayableArtworkUri(track?.artworkUri) ??
+    resolvedUri;
+
+  useEffect(() => {
+    setFailedUri(null);
+    const direct =
+      displayableArtworkUri(artworkUri) ??
+      displayableArtworkUri(track?.artworkUri);
+    if (direct) {
+      setResolvedUri(direct);
+      return;
+    }
+    if (!track) {
+      setResolvedUri(undefined);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvedUri(undefined);
+    void resolveTrackArtwork(track).then((uri) => {
+      if (!cancelled) setResolvedUri(uri);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    track?.id,
+    track?.uri,
+    track?.artworkUri,
+    track?.mediaLibraryId,
+    track?.albumMediaId,
+    artworkUri,
+  ]);
+
+  if (imageUri && failedUri !== imageUri) {
     return (
       <Image
-        source={{ uri: track.artworkUri }}
+        source={{ uri: imageUri }}
         style={{ width: size, height: size, borderRadius }}
         contentFit="cover"
+        cachePolicy="memory-disk"
+        recyclingKey={imageUri}
+        onError={() => setFailedUri(imageUri)}
       />
     );
   }

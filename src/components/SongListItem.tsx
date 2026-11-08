@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useSongActions } from "@/context/SongActionsContext";
 import { formatDuration } from "@/lib/colorUtils";
 import { TOKENS } from "@/theme/tokens";
 import type { Track } from "@/types";
@@ -11,6 +12,7 @@ interface SongListItemProps {
   track: Track;
   isPlaying?: boolean;
   isFavorite?: boolean;
+  sourcePlaylistId?: string;
   onPress: () => void;
   onToggleFavorite?: () => void;
 }
@@ -19,13 +21,22 @@ export function SongListItem({
   track,
   isPlaying = false,
   isFavorite = false,
+  sourcePlaylistId,
   onPress,
   onToggleFavorite,
 }: SongListItemProps) {
+  const { openSongActions } = useSongActions();
+
+  const openMenu = () => {
+    openSongActions(track, { sourcePlaylistId });
+  };
+
   return (
     <Pressable
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
       onPress={onPress}
+      onLongPress={openMenu}
+      delayLongPress={280}
       android_ripple={null}
     >
       <AlbumArt track={track} size={48} borderRadius={6} />
@@ -54,6 +65,13 @@ export function SongListItem({
           />
         </Pressable>
       ) : null}
+      <Pressable onPress={openMenu} hitSlop={12} android_ripple={null}>
+        <Ionicons
+          name="ellipsis-vertical"
+          size={20}
+          color={TOKENS.colors.textSecondary}
+        />
+      </Pressable>
     </Pressable>
   );
 }

@@ -12,25 +12,33 @@ import { TOKENS } from "@/theme/tokens";
 interface ScrollingTextProps {
   text: string;
   style?: object;
+  /** When false, skips the looping animation (saves battery). */
+  animate?: boolean;
 }
 
-export function ScrollingText({ text, style }: ScrollingTextProps) {
+export function ScrollingText({
+  text,
+  style,
+  animate = true,
+}: ScrollingTextProps) {
   const translateX = useSharedValue(0);
   const textWidth = useSharedValue(0);
   const containerWidth = useSharedValue(0);
 
   useEffect(() => {
-    if (textWidth.value > containerWidth.value && containerWidth.value > 0) {
+    const overflows =
+      textWidth.value > containerWidth.value && containerWidth.value > 0;
+    if (animate && overflows) {
       const overflow = textWidth.value - containerWidth.value + 24;
       translateX.value = withRepeat(
-        withTiming(-overflow, { duration: 6000 }),
+        withTiming(-overflow, { duration: 8000 }),
         -1,
         true,
       );
     } else {
-      translateX.value = 0;
+      translateX.value = withTiming(0, { duration: 0 });
     }
-  }, [text, translateX, textWidth, containerWidth]);
+  }, [animate, text, translateX, textWidth, containerWidth]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],

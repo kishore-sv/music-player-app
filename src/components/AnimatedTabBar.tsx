@@ -152,6 +152,9 @@ export function AnimatedTabBar(props: {
   );
 }
 
+/** Icon + label + vertical padding in the custom tab bar. */
+export const TAB_BAR_CONTENT_HEIGHT = 52;
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",

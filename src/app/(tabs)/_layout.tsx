@@ -3,14 +3,11 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AnimatedTabBar, type TabBarProps } from "@/components/AnimatedTabBar";
-import { MINI_PLAYER_HEIGHT, MiniPlayer } from "@/components/MiniPlayer";
-import { useAudio } from "@/context/AudioContext";
+import { MiniPlayer } from "@/components/MiniPlayer";
 import { TOKENS } from "@/theme/tokens";
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  const { currentTrack } = useAudio();
-  const miniPlayerOffset = currentTrack ? MINI_PLAYER_HEIGHT : 0;
 
   return (
     <View style={styles.container}>
@@ -32,7 +29,6 @@ export default function TabsLayout() {
           headerTitleStyle: { fontWeight: "700" },
           sceneStyle: {
             backgroundColor: TOKENS.colors.background,
-            paddingBottom: miniPlayerOffset + 56 + insets.bottom,
           },
         }}
       >

@@ -1,12 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
-import { useMemo, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { SongListItem } from "@/components/SongListItem";
 import { useAudio } from "@/context/AudioContext";
 import { useLibrary } from "@/context/LibraryContext";
 import { usePlaylists } from "@/context/PlaylistContext";
+import { useTabScreenInsets } from "@/hooks/useTabScreenInsets";
 import { TOKENS } from "@/theme/tokens";
 import type { Track } from "@/types";
 
@@ -16,10 +18,18 @@ function matchTrack(track: Track, query: string): boolean {
 }
 
 export default function SearchScreen() {
+  const { q } = useLocalSearchParams<{ q?: string }>();
   const [query, setQuery] = useState("");
   const { tracks } = useLibrary();
   const { playTrack, currentTrack } = useAudio();
   const { isFavorite, toggleFavorite } = usePlaylists();
+  const { listPaddingBottom } = useTabScreenInsets();
+
+  useEffect(() => {
+    if (typeof q === "string" && q.trim().length > 0) {
+      setQuery(q);
+    }
+  }, [q]);
 
   const results = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -59,6 +69,8 @@ export default function SearchScreen() {
         <FlashList
           data={results}
           keyExtractor={(item) => item.id}
+          estimatedItemSize={68}
+          contentContainerStyle={{ paddingBottom: listPaddingBottom }}
           renderItem={({ item }) => (
             <SongListItem
               track={item}

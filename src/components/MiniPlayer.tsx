@@ -65,10 +65,11 @@ export function MiniPlayer() {
         >
           <AlbumArt track={currentTrack} size={44} borderRadius={6} />
           <View style={styles.textBlock}>
-            <ScrollingText text={currentTrack.title} />
+            <ScrollingText text={currentTrack.title} animate={isPlaying} />
             <ScrollingText
               text={`${currentTrack.artist} · ${currentTrack.album}`}
               style={styles.subtitle}
+              animate={isPlaying}
             />
           </View>
         </Pressable>

@@ -15,9 +15,12 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 
+import { useRouter } from "expo-router";
+
 import { AlbumArt } from "@/components/AlbumArt";
 import { useLibrary } from "@/context/LibraryContext";
 import { usePlaylists } from "@/context/PlaylistContext";
+import { useTabScreenInsets } from "@/hooks/useTabScreenInsets";
 import { getFavoritesId } from "@/lib/storage";
 import { TOKENS } from "@/theme/tokens";
 import type { Playlist, PlaylistSortField } from "@/types";
@@ -29,6 +32,7 @@ const SORT_OPTIONS: { field: PlaylistSortField; label: string }[] = [
 ];
 
 export default function PlaylistsScreen() {
+  const router = useRouter();
   const { getTrackById } = useLibrary();
   const {
     sortedPlaylists,
@@ -37,6 +41,7 @@ export default function PlaylistsScreen() {
     createPlaylist,
     deletePlaylist,
   } = usePlaylists();
+  const { listPaddingBottom } = useTabScreenInsets();
 
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -59,6 +64,12 @@ export default function PlaylistsScreen() {
       <Pressable
         style={styles.gridItem}
         android_ripple={null}
+        onPress={() =>
+          router.push({
+            pathname: "/playlist/[id]",
+            params: { id: item.id },
+          })
+        }
         onLongPress={() => {
           if (!item.isSystem) void deletePlaylist(item.id);
         }}
@@ -81,7 +92,12 @@ export default function PlaylistsScreen() {
             borderRadius={8}
           />
         ) : (
-          <AlbumArt track={firstTrack ?? null} size={160} borderRadius={8} />
+          <AlbumArt
+            track={firstTrack ?? null}
+            artworkUri={firstTrack?.artworkUri}
+            size={160}
+            borderRadius={8}
+          />
         )}
         <Text style={styles.playlistName} numberOfLines={2}>
           {item.name}
@@ -100,11 +116,22 @@ export default function PlaylistsScreen() {
       <Pressable
         style={styles.listItem}
         android_ripple={null}
+        onPress={() =>
+          router.push({
+            pathname: "/playlist/[id]",
+            params: { id: item.id },
+          })
+        }
         onLongPress={() => {
           if (!item.isSystem) void deletePlaylist(item.id);
         }}
       >
-        <AlbumArt track={firstTrack ?? null} size={56} borderRadius={6} />
+        <AlbumArt
+          track={firstTrack ?? null}
+          artworkUri={firstTrack?.artworkUri}
+          size={56}
+          borderRadius={6}
+        />
         <View style={styles.listMeta}>
           <Text style={styles.playlistName} numberOfLines={1}>
             {item.name}
@@ -167,7 +194,11 @@ export default function PlaylistsScreen() {
         key={viewMode}
         renderItem={viewMode === "grid" ? renderGridItem : renderListItem}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        estimatedItemSize={viewMode === "grid" ? 180 : 72}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: listPaddingBottom },
+        ]}
       />
 
       <Modal visible={filterOpen} transparent animationType="fade">

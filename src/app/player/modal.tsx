@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import {
   Dimensions,
   Pressable,
@@ -11,22 +11,30 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  Easing,
+  Extrapolation,
   interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AlbumArt } from "@/components/AlbumArt";
+import { PlayerOverflowMenu } from "@/components/PlayerOverflowMenu";
+import { PlayerIconButton } from "@/components/PlayerIconButton";
+import { PlayerScrubber } from "@/components/PlayerScrubber";
 import { useAudio } from "@/context/AudioContext";
 import { usePlaylists } from "@/context/PlaylistContext";
-import { formatDuration, getTrackAccentColor } from "@/lib/colorUtils";
+import { getTrackAccentColor } from "@/lib/colorUtils";
 import { TOKENS } from "@/theme/tokens";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const ART_SIZE = SCREEN_WIDTH - 64;
+const SWIPE_COMMIT_DISTANCE = SCREEN_WIDTH * 0.22;
+const SWIPE_COMMIT_VELOCITY = 720;
+const TRACK_EXIT_MS = 280;
 
 export default function PlayerModal() {
   const router = useRouter();
@@ -48,9 +56,58 @@ export default function PlayerModal() {
   } = useAudio();
 
   const translateY = useSharedValue(0);
+  const slideX = useSharedValue(0);
+  const isTrackTransitioning = useSharedValue(false);
+  const transitionLock = useRef(false);
+
   const dismiss = () => router.back();
 
-  const panGesture = Gesture.Pan()
+  const finishTransition = useCallback(() => {
+    transitionLock.current = false;
+    isTrackTransitioning.value = false;
+  }, [isTrackTransitioning]);
+
+  const runSkip = useCallback(
+    (direction: "next" | "previous") => {
+      if (transitionLock.current || !currentTrack) return;
+      transitionLock.current = true;
+      isTrackTransitioning.value = true;
+
+      const exitX = direction === "next" ? -SCREEN_WIDTH : SCREEN_WIDTH;
+      const enterX = direction === "next" ? SCREEN_WIDTH : -SCREEN_WIDTH;
+      const skipFn = direction === "next" ? skipNext : skipPrevious;
+
+      slideX.value = withTiming(
+        exitX,
+        {
+          duration: TRACK_EXIT_MS,
+          easing: Easing.out(Easing.cubic),
+        },
+        (finished) => {
+          if (!finished) {
+            runOnJS(finishTransition)();
+            return;
+          }
+          runOnJS(skipFn)();
+          slideX.value = enterX;
+          slideX.value = withSpring(
+            0,
+            TOKENS.springs.appleStandard,
+            (done) => {
+              if (done) {
+                runOnJS(finishTransition)();
+              }
+            },
+          );
+        },
+      );
+    },
+    [currentTrack, finishTransition, isTrackTransitioning, skipNext, skipPrevious],
+  );
+
+  const verticalDismissGesture = Gesture.Pan()
+    .activeOffsetY([12, 1200])
+    .failOffsetX([-32, 32])
     .onUpdate((e) => {
       if (e.translationY > 0) {
         translateY.value = e.translationY;
@@ -64,17 +121,71 @@ export default function PlayerModal() {
       }
     });
 
-  const containerStyle = useAnimatedStyle(() => ({
+  const horizontalSkipGesture = Gesture.Pan()
+    .activeOffsetX([-16, 16])
+    .failOffsetY([-22, 22])
+    .onUpdate((e) => {
+      if (isTrackTransitioning.value) return;
+      const maxDrag = SCREEN_WIDTH * 0.42;
+      const clamped = Math.max(-maxDrag, Math.min(maxDrag, e.translationX));
+      slideX.value = clamped;
+    })
+    .onEnd((e) => {
+      if (isTrackTransitioning.value) return;
+
+      const goNext =
+        e.translationX <= -SWIPE_COMMIT_DISTANCE ||
+        e.velocityX < -SWIPE_COMMIT_VELOCITY;
+      const goPrev =
+        e.translationX >= SWIPE_COMMIT_DISTANCE ||
+        e.velocityX > SWIPE_COMMIT_VELOCITY;
+
+      if (goNext) {
+        runOnJS(runSkip)("next");
+        return;
+      }
+      if (goPrev) {
+        runOnJS(runSkip)("previous");
+        return;
+      }
+      slideX.value = withSpring(0, TOKENS.springs.appleStandard);
+    });
+
+  const dismissStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],
     opacity: interpolate(translateY.value, [0, 200], [1, 0.6]),
+  }));
+
+  const trackSlideStyle = useAnimatedStyle(() => {
+    const progress = Math.abs(slideX.value) / SCREEN_WIDTH;
+    return {
+      transform: [{ translateX: slideX.value }],
+      opacity: interpolate(
+        progress,
+        [0, 0.35, 1],
+        [1, 0.88, 0.45],
+        Extrapolation.CLAMP,
+      ),
+    };
+  });
+
+  const trackDepthStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        scale: interpolate(
+          slideX.value,
+          [-SCREEN_WIDTH * 0.4, 0, SCREEN_WIDTH * 0.4],
+          [0.9, 1, 0.9],
+          Extrapolation.CLAMP,
+        ),
+      },
+    ],
   }));
 
   const accent = useMemo(
     () => getTrackAccentColor(currentTrack),
     [currentTrack],
   );
-
-  const progress = duration > 0 ? position / duration : 0;
 
   if (!currentTrack) {
     return (
@@ -90,19 +201,19 @@ export default function PlayerModal() {
   const loopActive = loopMode !== "OFF";
 
   return (
-    <GestureDetector gesture={panGesture}>
-      <Animated.View style={[styles.container, containerStyle]}>
-        <View style={[styles.backdrop, { backgroundColor: accent }]}>
-          <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
-          <View style={styles.backdropOverlay} />
-        </View>
+    <Animated.View style={[styles.container, dismissStyle]}>
+      <View style={[styles.backdrop, { backgroundColor: accent }]}>
+        <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
+        <View style={styles.backdropOverlay} />
+      </View>
 
-        <View style={[styles.content, { paddingTop: insets.top + 8 }]}>
-          <View style={styles.header}>
-            <Pressable onPress={dismiss} hitSlop={12} android_ripple={null}>
-              <Ionicons name="chevron-down" size={28} color={TOKENS.colors.textPrimary} />
-            </Pressable>
-            <Text style={styles.headerLabel}>Now Playing</Text>
+      <View style={[styles.content, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.header}>
+          <Pressable onPress={dismiss} hitSlop={12} android_ripple={null}>
+            <Ionicons name="chevron-down" size={28} color={TOKENS.colors.textPrimary} />
+          </Pressable>
+          <Text style={styles.headerLabel}>Now Playing</Text>
+          <View style={styles.headerActions}>
             <Pressable
               onPress={() => void toggleFavorite(currentTrack.id)}
               hitSlop={12}
@@ -114,76 +225,97 @@ export default function PlayerModal() {
                 color={TOKENS.colors.primaryRose}
               />
             </Pressable>
+            <PlayerOverflowMenu track={currentTrack} />
           </View>
+        </View>
 
-          <View style={styles.artContainer}>
-            <AlbumArt track={currentTrack} size={ART_SIZE} borderRadius={12} />
+        <GestureDetector gesture={verticalDismissGesture}>
+          <View>
+            <GestureDetector gesture={horizontalSkipGesture}>
+              <Animated.View style={[styles.trackStage, trackSlideStyle]}>
+                <Animated.View style={[styles.trackInner, trackDepthStyle]}>
+                  <View style={styles.artContainer}>
+                    <AlbumArt track={currentTrack} size={SCREEN_WIDTH - 64} borderRadius={12} />
+                  </View>
+
+                  <View style={styles.trackInfo}>
+                    <Text style={styles.title} numberOfLines={2}>
+                      {currentTrack.title}
+                    </Text>
+                    <Text style={styles.artist} numberOfLines={1}>
+                      {currentTrack.artist}
+                    </Text>
+                  </View>
+                </Animated.View>
+              </Animated.View>
+            </GestureDetector>
           </View>
+        </GestureDetector>
 
-          <View style={styles.trackInfo}>
-            <Text style={styles.title} numberOfLines={2}>
-              {currentTrack.title}
-            </Text>
-            <Text style={styles.artist} numberOfLines={1}>
-              {currentTrack.artist}
-            </Text>
-          </View>
+        <View style={styles.scrubberBlock}>
+          <PlayerScrubber
+            position={position}
+            duration={duration}
+            seekTo={seekTo}
+          />
+        </View>
 
-          <View style={styles.scrubberBlock}>
-            <Pressable
-              style={styles.scrubberTrack}
-              onPress={(e) => {
-                const { locationX } = e.nativeEvent;
-                const ratio = locationX / (SCREEN_WIDTH - 48);
-                void seekTo(Math.max(0, Math.min(duration, ratio * duration)));
-              }}
-              android_ripple={null}
-            >
-              <View style={styles.scrubberBg} />
-              <View style={[styles.scrubberFill, { width: `${progress * 100}%` }]} />
-            </Pressable>
-            <View style={styles.timeRow}>
-              <Text style={styles.time}>{formatDuration(position)}</Text>
-              <Text style={styles.time}>{formatDuration(duration)}</Text>
-            </View>
-          </View>
-
-          <View style={styles.controlsRow}>
-            <Pressable onPress={cycleShuffleMode} android_ripple={null}>
+        <View style={styles.controlsRow}>
+            <PlayerIconButton onPress={cycleShuffleMode}>
               <Ionicons
                 name={shuffleMode === "SMART_SHUFFLE" ? "sparkles" : "shuffle"}
                 size={22}
                 color={shuffleActive ? TOKENS.colors.primaryRose : TOKENS.colors.textSecondary}
               />
-            </Pressable>
-            <Pressable onPress={() => void skipPrevious()} android_ripple={null}>
+            </PlayerIconButton>
+            <PlayerIconButton onPress={() => runSkip("previous")}>
               <Ionicons name="play-skip-back" size={32} color={TOKENS.colors.textPrimary} />
-            </Pressable>
-            <Pressable
+            </PlayerIconButton>
+            <PlayerIconButton
               style={styles.playButton}
               onPress={() => void togglePlayPause()}
-              android_ripple={null}
             >
               <Ionicons
                 name={isPlaying ? "pause" : "play"}
                 size={36}
                 color={TOKENS.colors.background}
               />
-            </Pressable>
-            <Pressable onPress={() => void skipNext()} android_ripple={null}>
+            </PlayerIconButton>
+            <PlayerIconButton onPress={() => runSkip("next")}>
               <Ionicons name="play-skip-forward" size={32} color={TOKENS.colors.textPrimary} />
-            </Pressable>
-            <Pressable onPress={cycleLoopMode} android_ripple={null}>
-              <Ionicons
-                name={loopMode === "ONE" ? "repeat-outline" : "repeat"}
-                size={22}
-                color={loopActive ? TOKENS.colors.primaryRose : TOKENS.colors.textSecondary}
-              />
-            </Pressable>
+            </PlayerIconButton>
+            <PlayerIconButton onPress={cycleLoopMode}>
+              <View style={styles.loopIconWrap}>
+                <Ionicons
+                  name="repeat"
+                  size={22}
+                  color={loopActive ? TOKENS.colors.primaryRose : TOKENS.colors.textSecondary}
+                />
+                {loopMode === "ONE" ? (
+                  <Text
+                    style={[
+                      styles.loopOneBadge,
+                      { color: TOKENS.colors.primaryRose },
+                    ]}
+                  >
+                    1
+                  </Text>
+                ) : null}
+              </View>
+            </PlayerIconButton>
           </View>
+
+          <View style={styles.loopLegend}>
+            <Text style={styles.loopLegendText}>
+              {loopMode === "OFF"
+                ? "Repeat off"
+                : loopMode === "ALL"
+                  ? "Repeat queue"
+                  : "Repeat one song"}
+            </Text>
         </View>
-      </Animated.View>
-    </GestureDetector>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -192,10 +324,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   backdrop: {
-    ...StyleSheet.absoluteFill,
+    ...StyleSheet.absoluteFillObject,
   },
   backdropOverlay: {
-    ...StyleSheet.absoluteFill,
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(18,18,18,0.55)",
   },
   content: {
@@ -209,11 +341,24 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 24,
   },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 72,
+    justifyContent: "flex-end",
+  },
   headerLabel: {
     color: TOKENS.colors.textSecondary,
     fontSize: 13,
     fontWeight: "600",
     letterSpacing: 0.5,
+  },
+  trackStage: {
+    overflow: "hidden",
+  },
+  trackInner: {
+    width: "100%",
   },
   artContainer: {
     alignItems: "center",
@@ -221,7 +366,7 @@ const styles = StyleSheet.create({
   },
   trackInfo: {
     gap: 6,
-    marginBottom: 24,
+    marginBottom: 8,
   },
   title: {
     color: TOKENS.colors.textPrimary,
@@ -236,29 +381,6 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 32,
   },
-  scrubberTrack: {
-    height: 4,
-    borderRadius: 2,
-    overflow: "hidden",
-    justifyContent: "center",
-  },
-  scrubberBg: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: TOKENS.colors.surfaceLight,
-  },
-  scrubberFill: {
-    height: 4,
-    backgroundColor: TOKENS.colors.textPrimary,
-    borderRadius: 2,
-  },
-  timeRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  time: {
-    color: TOKENS.colors.textSecondary,
-    fontSize: 12,
-  },
   controlsRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -272,6 +394,28 @@ const styles = StyleSheet.create({
     backgroundColor: TOKENS.colors.textPrimary,
     alignItems: "center",
     justifyContent: "center",
+  },
+  loopIconWrap: {
+    width: 28,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loopOneBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -4,
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  loopLegend: {
+    marginTop: 16,
+    alignItems: "center",
+  },
+  loopLegendText: {
+    color: TOKENS.colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "500",
   },
   empty: {
     flex: 1,
